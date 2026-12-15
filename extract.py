@@ -24,25 +24,6 @@ Other rules:
 - If there is no total written in the image, use null. Never add up the amounts yourself.
 """
 
-image_path = sys.argv[1]
-
-response = chat(
-    model="qwen3.5:4b",
-    messages=[{"role": "user", "content": PROMPT, "images": [image_path]}],
-    format=Bill.model_json_schema(),
-    think=False,
-    options={"temperature": 0, "num_predict": 2000},
-)
-
-if response.done_reason == "length":
-    sys.exit("ERROR: output cut off at the token limit, JSON is incomplete")
-
-if len(sys.argv) > 2:
-    with open(sys.argv[2], "w", encoding="utf-8") as f:
-        f.write(response.message.content)
-
-print(response.message.content)
-
 def extract_bill(image_path: str) -> Bill:
     response = chat(
         model="qwen3.5:4b",
