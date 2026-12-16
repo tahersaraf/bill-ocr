@@ -3,26 +3,31 @@ from ollama import chat
 from models import Bill
 
 
-PROMPT = """This is a photo of a handwritten Indian shop bill (an estimate).
+PROMPT = """This is a photo of a handwritten Indian shop bill.
 Extract the date, every handwritten line, and the total.
 
-The table has four columns, left to right:
-1. Particulars: the item and its size, e.g. "3/4 - Coupler" or "75x40 Reducer".
-   Put this in "name". Do not put the quantity in the name.
-2. Qty: written like "50p" or "25p". "p" means pieces. Put just the number
-   in "quantity" (50p means quantity 50).
-3. Rate: often empty. Use null if it is empty. Never invent a rate.
-4. Amount: the price for that line. Put it in "amount".
+Bills come in different layouts. Two common ones:
 
-Other rules:
-- "size" is only for a weight written separately, like "1kg". Usually null.
-- A slash is a separator, not the digit 1. Dates are DD/MM/YY.
-- The "total" is the number written under the Amount column.
+Layout A: a printed table with columns Particulars, Qty, Rate, Amount.
+  The quantity is written like "50p" ("p" means pieces) in the Qty column.
+  Example line: "1 - Elbow | 10p | | 95" means
+  name "1 - Elbow", quantity 10, rate null, amount 95.
+
+Layout B: plain lines on blank paper, written as quantity, item, size, rate, amount.
+  Example line: "4pc Phenyl 1L 40/- 160" means
+  quantity 4, name "Phenyl", size "1L", rate 40, amount 160.
+
+Rules:
+- The amount is always the last (rightmost) number on a line.
+- A number followed by "/-" is a rate in rupees. 40/- means 40.
+- If a line has only one price, it is the amount and the rate is null.
+- A slash in a date or a size is a separator, not the digit 1. Dates are DD/MM/YY.
+- "size" is a weight or dimension like "1kg" or "1/2kg". Use null if there is none.
+- The "total" is the number written under or after the last line, often underlined.
+- Never invent numbers. If a value is not written, use null.
+- If there is no date, use null. If there is no total, use null.
 - Ignore printed text, logos and watermarks. Only read the handwriting.
-- Include every handwritten line.
-- If there is no date written in the image, use null. Never guess a date.
-- If there is no total written in the image, use null. Never add up the amounts yourself.
-"""
+- Include every handwritten line."""
 
 def extract_bill(image_path: str) -> Bill:
     response = chat(
