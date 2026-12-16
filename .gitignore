@@ -158,6 +158,9 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+output/
+samples/
+uploads/
 
 # Conda environments
 conda-meta/
