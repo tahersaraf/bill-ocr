@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bill Review</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <!-- Icon sprite: icons are drawn with <svg><use href="#i-name"/></svg> -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m0 0L8 8m4-4l4 4M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12m0 0l-4-4m4 4l4-4M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3L12 4z"/><path d="M12 10v4M12 17.5v.01"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5M11 8v6M8 11h6"/></symbol>
+  </svg>
+
+  {% set s1 = 'done' if image_url else 'active' %}
+  {% set s2 = '' if not image_url else ('done' if checked and not problems else 'active') %}
+  {% set s3 = 'active' if (checked and not problems) else '' %}
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo"><svg class="icon"><use href="#i-receipt"/></svg></span>
+      <div>
+        <h1>Bill Review</h1>
+        <p>Handwritten bill to Excel</p>
+      </div>
+    </div>
+    <ol class="steps">
+      <li class="step {{ s1 }}"><span class="step-n">1</span><span class="step-label">Upload</span></li>
+      <li class="step {{ s2 }}"><span class="step-n">2</span><span class="step-label">Review</span></li>
+      <li class="step {{ s3 }}"><span class="step-n">3</span><span class="step-label">Export</span></li>
+    </ol>
+  </header>
+
+  <main class="page">
+    <section class="card upload-card {{ 'compact' if image_url else '' }}">
+      <form id="upload-form" action="/upload" method="post" enctype="multipart/form-data">
+        <label class="dropzone" id="dropzone" for="photo">
+          <svg class="icon icon-lg"><use href="#i-upload"/></svg>
+          <span class="dz-text">
+            <span class="dz-title" id="dz-title">Drop a bill photo here, or click to choose</span>
+            <span class="dz-hint">JPG or PNG. Crop tightly around the paper for the best result.</span>
+          </span>
+          <input class="file-input" type="file" id="photo" name="photo" accept="image/png,image/jpeg" required>
+        </label>
+        <button type="submit" class="btn primary" id="upload-btn" disabled>Read bill</button>
+      </form>
+
+      <div class="working" id="working" role="status" aria-live="polite" hidden>
+        <div class="spinner"></div>
+        <div>
+          <div class="working-title">Reading the bill</div>
+          <div class="working-sub">Elapsed <strong id="elapsed">0:00</strong> &middot; keep this tab open</div>
+        </div>
+      </div>
+    </section>
+
+    {% if error %}
+      <div class="banner bad">
+        <svg class="icon"><use href="#i-alert"/></svg>
+        <div>{{ error }}</div>
+      </div>
+    {% endif %}
+
+    {% if image_url %}
+    <section class="layout">
+      <aside class="card photo-card">
+        <button type="button" class="photo-btn" id="photo-btn" aria-label="Open photo full size">
+          <img src="{{ image_url }}" alt="Uploaded bill">
+          <span class="zoom-hint"><svg class="icon"><use href="#i-zoom"/></svg>Enlarge</span>
+        </button>
+      </aside>
+
+      <form method="post" class="card review-card" id="review-form">
+        <span id="review"></span>
+        <input type="hidden" name="image_url" value="{{ image_url }}">
+        <input type="hidden" name="read_info" value="{{ read_info }}">
+
+        <div class="card-head">
+          <h2>Extracted data</h2>
+          {% if read_info %}
+            <span class="chip"><svg class="icon"><use href="#i-clock"/></svg>Read by {{ read_info }}</span>
+          {% endif %}
+        </div>
+
+        {% if problems %}
+          <div class="banner bad">
+            <svg class="icon"><use href="#i-alert"/></svg>
+            <div>
+              <strong>Needs review</strong>
+              <ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>
+            </div>
+          </div>
+        {% elif checked %}
+          <div class="banner ok">
+            <svg class="icon"><use href="#i-check"/></svg>
+            <div><strong>All checks passed</strong></div>
+          </div>
+        {% endif %}
+
+        <label class="field">
+          <span class="field-label">Date</span>
+          <input class="input" type="text" id="date" name="date" value="{{ date }}" placeholder="DD/MM/YY" autocomplete="off">
+        </label>
+
+        <div class="table-wrap">
+          <table class="lines">
+            <thead>
+              <tr>
+                <th class="c-n">#</th>
+                <th>Item</th>
+                <th class="c-size">Size</th>
+                <th class="c-num num">Qty</th>
+                <th class="c-num num">Rate</th>
+                <th class="c-num num">Amount</th>
+                <th class="c-x"></th>
+              </tr>
+            </thead>
+            <tbody id="rows">
+              {% for row in rows %}
+              <tr>
+                <td class="n"></td>
+                <td><input type="text" name="name" value="{{ row.name }}" autocomplete="off"></td>
+                <td><input type="text" name="size" value="{{ row.size }}" autocomplete="off"></td>
+                <td><input type="text" name="quantity" class="num" value="{{ row.quantity }}" inputmode="decimal" autocomplete="off"></td>
+                <td><input type="text" name="rate" class="num" value="{{ row.rate }}" inputmode="decimal" autocomplete="off"></td>
+                <td><input type="text" name="amount" class="num" value="{{ row.amount }}" inputmode="decimal" autocomplete="off"></td>
+                <td class="x"><button type="button" class="icon-btn" data-remove aria-label="Remove line"><svg class="icon"><use href="#i-x"/></svg></button></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <button type="button" class="btn ghost" id="add-row"><svg class="icon"><use href="#i-plus"/></svg>Add line</button>
+
+        <div class="summary">
+          <label class="stat">
+            <span class="stat-label">Total on bill</span>
+            <input class="input stat-input num" type="text" id="total" name="total" value="{{ total }}" inputmode="decimal" autocomplete="off">
+          </label>
+          <div class="stat">
+            <span class="stat-label">Sum of lines</span>
+            <strong id="sum">{{ sum_lines if sum_lines is not none else '–' }}</strong>
+          </div>
+          <div class="stat" id="diff-stat">
+            <span class="stat-label">Difference</span>
+            <strong id="diff">{{ difference if difference is not none else '–' }}</strong>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button type="submit" formaction="/check#review" class="btn">Check totals</button>
+          <button type="submit" formaction="/export" class="btn primary"><svg class="icon"><use href="#i-download"/></svg>Download Excel</button>
+        </div>
+      </form>
+    </section>
+
+    <template id="row-template">
+      <tr>
+        <td class="n"></td>
+        <td><input type="text" name="name" autocomplete="off"></td>
+        <td><input type="text" name="size" autocomplete="off"></td>
+        <td><input type="text" name="quantity" class="num" inputmode="decimal" autocomplete="off"></td>
+        <td><input type="text" name="rate" class="num" inputmode="decimal" autocomplete="off"></td>
+        <td><input type="text" name="amount" class="num" inputmode="decimal" autocomplete="off"></td>
+        <td class="x"><button type="button" class="icon-btn" data-remove aria-label="Remove line"><svg class="icon"><use href="#i-x"/></svg></button></td>
+      </tr>
+    </template>
+
+    <dialog id="lightbox" class="lightbox">
+      <div class="lb-bar">
+        <span>Click the photo to zoom &middot; Esc to close</span>
+        <button type="button" class="btn" id="lb-close">Close</button>
+      </div>
+      <div class="lb-scroll">
+        <img id="lb-img" class="lb-img" src="{{ image_url }}" alt="Uploaded bill, full size">
+      </div>
+    </dialog>
+
+    {% else %}
+    <section class="how">
+      <div class="tile"><span class="tile-n">1</span><strong>Upload</strong><p>Choose a photo of a handwritten bill. Reading takes a couple of minutes.</p></div>
+      <div class="tile"><span class="tile-n">2</span><strong>Review</strong><p>Compare the table with the photo and fix any wrong values. Totals update as you type.</p></div>
+      <div class="tile"><span class="tile-n">3</span><strong>Export</strong><p>Click Check totals, then Download Excel.</p></div>
+    </section>
+    {% endif %}
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
