@@ -31,7 +31,7 @@
 
 ```text
 bill-ocr/
-├── main.py          # FastAPI routes, file uploads, and template rendering
+├── app.py          # FastAPI routes, file uploads, and template rendering
 ├── extract.py       # Vision LLM integration for reading handwritten bills
 ├── models.py        # Pydantic schemas (Bill, Item)
 ├── validate.py      # Line-item and total verification logic
