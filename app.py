@@ -1,6 +1,7 @@
 import io
 import re
 import shutil
+import time
 import uuid
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from export import export as export_bill
-from extract import extract_bill
+from extract import MODEL, extract_bill
 from models import Bill, Item
 from validate import check
 
@@ -20,6 +21,7 @@ templates = Jinja2Templates(directory="templates")
 UPLOAD_DIR = Path("uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
 ALLOWED = {".jpg", ".jpeg", ".png"}
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -40,7 +42,13 @@ def fmt(value) -> str:
     return str(value)
 
 
-def bill_to_state(bill: Bill, image_url: str) -> dict:
+def format_duration(seconds: float) -> str:
+    """92.4 -> '1m 32s', 42.1 -> '42s'."""
+    minutes, secs = divmod(int(round(seconds)), 60)
+    return f"{minutes}m {secs:02d}s" if minutes else f"{secs}s"
+
+
+def bill_to_state(bill: Bill, image_url: str, read_info: str) -> dict:
     rows = [
         {
             "name": item.name,
@@ -53,6 +61,7 @@ def bill_to_state(bill: Bill, image_url: str) -> dict:
     ]
     return {
         "image_url": image_url,
+        "read_info": read_info,
         "date": bill.date or "",
         "total": fmt(bill.total),
         "rows": rows + blank_rows(5),  # spare rows for lines the model missed
@@ -101,6 +110,7 @@ def build_bill(state: dict) -> Bill:
 
 def read_form(
     image_url: str = Form(""),
+    read_info: str = Form(""),
     date: str = Form(""),
     total: str = Form(""),
     name: list[str] = Form([]),
@@ -114,11 +124,24 @@ def read_form(
         {"name": n, "size": s, "quantity": q, "rate": r, "amount": a}
         for n, s, q, r, a in zip(name, size, quantity, rate, amount)
     ]
-    return {"image_url": image_url, "date": date, "total": total, "rows": rows}
+    return {"image_url": image_url, "read_info": read_info, "date": date, "total": total, "rows": rows}
 
 
 def render(request: Request, state: dict, bill=None, problems=None, error=None):
-    context = {**state, "bill": bill, "problems": problems, "checked": problems is not None, "error": error}
+    context = {
+        **state,
+        "bill": bill,
+        "problems": problems,
+        "checked": problems is not None,
+        "error": error,
+        "sum_lines": None,
+        "difference": None,
+    }
+    if bill:
+        lines_sum = round(sum(item.amount for item in bill.items), 2)
+        context["sum_lines"] = fmt(lines_sum)
+        if bill.total is not None:
+            context["difference"] = fmt(round(bill.total - lines_sum, 2))
     return templates.TemplateResponse(request, "index.html", context)
 
 
@@ -141,14 +164,16 @@ def upload(request: Request, photo: UploadFile = File(...)):
         shutil.copyfileobj(photo.file, f)
     image_url = f"/uploads/{name}"
 
+    started = time.perf_counter()
     try:
         bill = extract_bill(str(path))
     except Exception as e:
-        state = {"image_url": image_url, "date": "", "total": "", "rows": blank_rows(10)}
+        state = {"image_url": image_url, "read_info": "", "date": "", "total": "", "rows": blank_rows(10)}
         message = f"Could not read the bill automatically ({e}). You can type the values in yourself."
         return render(request, state, error=message)
 
-    return render(request, bill_to_state(bill, image_url), bill=bill, problems=check(bill))
+    read_info = f"{MODEL} in {format_duration(time.perf_counter() - started)}"
+    return render(request, bill_to_state(bill, image_url, read_info), bill=bill, problems=check(bill))
 
 
 @app.post("/check", response_class=HTMLResponse)

@@ -2,6 +2,7 @@ import sys
 from ollama import chat
 from models import Bill
 
+MODEL = "qwen3.5:4b"
 
 PROMPT = """This is a photo of a handwritten Indian shop bill.
 Extract the date, every handwritten line, and the total.
@@ -31,7 +32,7 @@ Rules:
 
 def extract_bill(image_path: str) -> Bill:
     response = chat(
-        model="qwen3.5:4b",
+        model=MODEL,
         messages=[{"role": "user", "content": PROMPT, "images": [image_path]}],
         format=Bill.model_json_schema(),
         think=False,
